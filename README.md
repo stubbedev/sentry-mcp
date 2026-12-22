@@ -83,7 +83,7 @@ Config is resolved in this order: `--config <path>` CLI arg → `SENTRY_MCP_CONF
 
 ### 2. Install
 
-The same server is published to both **npm** ([`@stubbedev/sentry-mcp`](https://www.npmjs.com/package/@stubbedev/sentry-mcp)) and **Composer** ([`stubbedev/sentry-mcp`](https://packagist.org/packages/stubbedev/sentry-mcp)). Both fetch the prebuilt Go binary for your platform from the matching GitHub release, so neither needs Go: npm through a thin launcher, Composer at install time.
+The same server is published to both **npm** ([`@stubbedev/sentry-mcp`](https://www.npmjs.com/package/@stubbedev/sentry-mcp)) and **Composer** ([`stubbedev/sentry-mcp`](https://packagist.org/packages/stubbedev/sentry-mcp)). Both fetch the prebuilt Go binary for your platform from the matching GitHub release, so neither needs Go: npm at install time, Composer on first run.
 
 **npm** (Node 24+):
 
@@ -93,18 +93,24 @@ npm install -g @stubbedev/sentry-mcp            # global: puts `sentry-mcp` on y
 npm install --save-dev @stubbedev/sentry-mcp    # per project: node_modules/.bin/sentry-mcp
 ```
 
+Set `SENTRY_MCP_SKIP_DOWNLOAD=1` to skip the install-time download; the launcher then downloads the binary on its first run.
+
 **Composer** (PHP 8.1+):
 
 ```bash
-composer global require stubbedev/sentry-mcp    # global: $(composer global config home)/vendor/stubbedev/sentry-mcp/bin/sentry-mcp-native
-composer require --dev stubbedev/sentry-mcp     # per project: vendor/stubbedev/sentry-mcp/bin/sentry-mcp-native
+composer global require stubbedev/sentry-mcp    # global: $(composer global config bin-dir --absolute)/sentry-mcp
+composer require --dev stubbedev/sentry-mcp     # per project: vendor/bin/sentry-mcp
 ```
 
-The Composer package is a Composer plugin: on `composer install` / `update` it downloads the binary for your OS and architecture to `vendor/stubbedev/sentry-mcp/bin/sentry-mcp-native` (`sentry-mcp-native.exe` on Windows), and your MCP client runs that directly, with no PHP at runtime. Composer asks once whether to trust the plugin; for non-interactive installs, allow it up front with `composer config allow-plugins.stubbedev/sentry-mcp true` (or `composer global config ...`). Set `SENTRY_MCP_SKIP_DOWNLOAD=1` to skip the install-time download.
+The first run of `vendor/bin/sentry-mcp` downloads the binary. PHP only starts it: with the `pcntl` extension (standard on Linux/macOS CLI builds) the binary replaces the PHP process; without it, one idle PHP process stays behind for the session. `vendor/` can be read-only. To download ahead of time, in an image build for example, run the launcher once as the user that will run the server. It exits when its input ends:
 
-If you declined the plugin, the PHP launcher `vendor/bin/sentry-mcp` downloads the binary on its first run instead. With the `pcntl` extension (standard on Linux/macOS CLI builds) it execs the binary and exits; without it, one idle PHP process stays behind for the session.
+```bash
+vendor/bin/sentry-mcp < /dev/null
+```
 
-npm and Composer download each release's binary once per user, verify it against the release's `checksums.txt`, and keep it in `$XDG_CACHE_HOME/sentry-mcp/<version>/` (by default `~/.cache` on Linux and FreeBSD, `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows), and hardlink it into every install, or copy it where the install is on another filesystem. Further projects and git worktrees on the same version install without downloading anything. Delete old version directories to reclaim their space; installs keep their own link.
+The package is no longer a Composer plugin. `vendor/stubbedev/sentry-mcp/bin/` no longer holds the binary, so clients that ran it from there must use `vendor/bin/sentry-mcp`. An `allow-plugins` entry for the package can be removed.
+
+npm and Composer download each release's binary once per user, verify it against the release's `checksums.txt`, and keep it in `$XDG_CACHE_HOME/sentry-mcp/<version>/` (by default `~/.cache` on Linux and FreeBSD, `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows). Composer installs run it from there; npm installs hardlink it, or copy it where the install is on another filesystem. Further projects and git worktrees on the same version do not download anything. Delete old version directories to reclaim their space.
 
 Every client example below uses `npx`. To use another install, swap only the command:
 
@@ -114,7 +120,7 @@ Every client example below uses `npx`. To use another install, swap only the com
 | npm global | `sentry-mcp` | — |
 | npm per project | `node_modules/.bin/sentry-mcp` | — |
 | Composer global | `sentry-mcp` (with Composer's bin dir on `PATH`) | — |
-| Composer per project | `vendor/stubbedev/sentry-mcp/bin/sentry-mcp-native` | — |
+| Composer per project | `vendor/bin/sentry-mcp` | — |
 | `go install` / release binary / Nix | `sentry-mcp`, or its absolute path | — |
 
 GUI clients (Claude Desktop, Cursor launched from the dock, and so on) do not inherit your shell's `PATH` or working directory, so give them an **absolute** `command` path — see [Claude Desktop](#claude-desktop).
@@ -128,7 +134,7 @@ GUI clients (Claude Desktop, Cursor launched from the dock, and so on) do not in
 | **`.mcpb` bundle** | [Claude Desktop](#claude-desktop) — double-click install, credentials entered in a dialog | Claude Desktop only; update by installing the next release's bundle |
 | **`go install` / prebuilt binary / Nix** | Lowest overhead — the MCP client execs the native binary directly, **no Node or PHP process** | You manage updates (re-run `go install`, or `nix run` re-resolves on each launch) |
 | **`npx @latest`** | Easiest, zero install, always the newest version | Auto-downloads the matching binary, but leaves one small idle Node process for the session (zero per-call latency — stdio is inherited) |
-| **Composer** | PHP projects — pin the version in `composer.json`/`composer.lock` next to the rest of your tooling and share one `.mcp.json` with the team | Updates with `composer update`; needs PHP 8.1+ |
+| **Composer** | PHP projects — pin the version in `composer.json`/`composer.lock` next to the rest of your tooling and share one `.mcp.json` with the team | Updates with `composer update`; needs PHP 8.1+; without `pcntl`, leaves one idle PHP process for the session |
 
 **Recommendation:** for day-to-day use point your client at the native binary (`go install` or Nix) for the leanest process; reach for `npx` when you want zero setup or pinned auto-updates, and Composer when the repo you work in is a PHP project. All the client configs below are interchangeable — swap the `command`/`args` for whichever method you picked.
 
@@ -154,7 +160,7 @@ For a PHP project that has `stubbedev/sentry-mcp` in `require-dev`, commit a pro
 {
   "mcpServers": {
     "sentry": {
-      "command": "vendor/stubbedev/sentry-mcp/bin/sentry-mcp-native"
+      "command": "vendor/bin/sentry-mcp"
     }
   }
 }
@@ -711,5 +717,5 @@ Layout:
 - `config.go` — config resolution (`--config` / env / file / XDG)
 - `tools.json` — tool schemas, embedded into the binary via `go:embed`
 - `bin/cli.mjs` + `scripts/` — npm wrapper (downloads + execs the binary)
-- `src/ComposerPlugin.php` + `src/Binary.php` + `bin/sentry-mcp` + `composer.json` — Composer plugin that fetches the binary at install time, plus the PHP launcher (the twin of `bin/cli.mjs`) that fetches it on first run when the plugin is not allowed
+- `bin/sentry-mcp` + `src/Binary.php` + `composer.json` — Composer wrapper: the PHP launcher (the twin of `bin/cli.mjs`) and the download it does on first run
 - `flake.nix` — Nix flake wiring; `nix/package.nix` — package / app; `nix/shell.nix` — dev shell

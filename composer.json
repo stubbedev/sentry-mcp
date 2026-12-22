@@ -1,7 +1,7 @@
 {
     "name": "stubbedev/sentry-mcp",
     "description": "MCP server for self-hosted Sentry (Go, distributed as a prebuilt binary)",
-    "type": "composer-plugin",
+    "type": "library",
     "license": "MIT",
     "keywords": [
         "mcp",
@@ -17,8 +17,7 @@
     },
     "require": {
         "php": ">=8.1",
-        "ext-openssl": "*",
-        "composer-plugin-api": "^2.0"
+        "ext-openssl": "*"
     },
     "suggest": {
         "ext-curl": "Downloads the binary; without it allow_url_fopen + openssl are used",
@@ -26,13 +25,5 @@
     },
     "bin": [
         "bin/sentry-mcp"
-    ],
-    "autoload": {
-        "psr-4": {
-            "Stubbedev\\SentryMcp\\": "src/"
-        }
-    },
-    "extra": {
-        "class": "Stubbedev\\SentryMcp\\ComposerPlugin"
-    }
+    ]
 }
