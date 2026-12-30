@@ -43,7 +43,7 @@ nix-check:
     nix flake check --print-build-logs
 
 vendor-hash:
-    nix run github:stubbedev/lys-ci/da3b6d13484c3cb7245cd58544216beb4d72ea08#vendor-hash -- nix/package.nix .#default.goModules
+    nix run github:stubbedev/dependabot-fixes/0279d7b9581375424ca4827de56777f77e5341bd#vendor-hash -- nix/package.nix .#default.goModules
 
 clean:
     rm -f sentry-mcp
